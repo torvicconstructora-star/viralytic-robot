@@ -1,0 +1,74 @@
+name: Viralytic (mis videos)
+
+on:
+  schedule:
+    - cron: '41 */2 * * *'   # cada 2 horas se asoma (1 min) por si quedó una idea pendiente
+  workflow_dispatch: {}
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: viralytic
+  cancel-in-progress: false
+
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      work: ${{ steps.peek.outputs.work }}
+    steps:
+      - id: peek
+        env:
+          APP_URL: https://viralytic-ai.pll-studio.workers.dev
+        run: |
+          cat > peek.mjs <<'PEEK_EOF'
+          const t = await fetch(process.env.ACTIONS_ID_TOKEN_REQUEST_URL + '&audience=viralytic-ai', {headers: {Authorization: 'bearer ' + process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}}).then((r) => r.json());
+          const r = await fetch(process.env.APP_URL + '/api/robot/iapaga-peek', {method: 'POST', headers: {Authorization: 'Bearer ' + t.value, 'Content-Type': 'application/json'}, body: '{}'});
+          const j = await r.json().catch(() => ({}));
+          console.log('Viralytic:', j.work, j.need ?? '', j.reason || '');
+          await import('node:fs').then((fs) => fs.appendFileSync(process.env.GITHUB_OUTPUT, 'work=' + (!!j.work || !r.ok) + String.fromCharCode(10)));
+          PEEK_EOF
+          node peek.mjs
+  videos:
+    needs: revisar
+    if: github.event_name != 'schedule' || needs.revisar.outputs.work == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Instalar ffmpeg, letras y voz gratis (edge-tts)
+        run: |
+          need=""
+          command -v ffmpeg > /dev/null || need="ffmpeg"
+          fc-list | grep -qi montserrat || need="$need fonts-montserrat"
+          if [ -n "$need" ]; then
+            # Primero con las listas que ya trae la máquina (rápido); si no, se actualizan con reintentos.
+            if ! timeout 300 sudo apt-get install -y -qq --no-install-recommends $need > /dev/null 2>&1; then
+              for i in 1 2 3; do timeout 180 sudo apt-get update -qq -o Acquire::Retries=3 && break; echo "reintento $i"; sleep 5; done
+              timeout 420 sudo apt-get install -y -qq --no-install-recommends $need > /dev/null
+            fi
+          fi
+          ffmpeg -hide_banner -version | head -1
+          pip install -q edge-tts pillow numpy scipy opencv-python-headless
+      - name: Hacer videos
+        env:
+          APP_URL: https://viralytic-ai.pll-studio.workers.dev
+          BUDGET_MIN: '45'
+        run: |
+          cat > bajar.mjs <<'BAJAR_EOF'
+          const t = await fetch(process.env.ACTIONS_ID_TOKEN_REQUEST_URL + '&audience=viralytic-ai', {headers: {Authorization: 'bearer ' + process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}}).then((r) => r.json());
+          const r = await fetch(process.env.APP_URL + '/api/robot/iapaga-codigo', {method: 'POST', headers: {Authorization: 'Bearer ' + t.value, 'Content-Type': 'application/json'}, body: '{}'});
+          const j = await r.json().catch(() => ({}));
+          if (!r.ok || !j.codigo) { console.error('No se pudo bajar el robot de la app', r.status, JSON.stringify(j).slice(0, 200)); process.exit(1); }
+          (await import('node:fs')).writeFileSync('iapaga.mjs', j.codigo);
+          BAJAR_EOF
+          node bajar.mjs
+          node iapaga.mjs
