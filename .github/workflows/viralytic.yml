@@ -46,16 +46,8 @@ jobs:
           python-version: '3.12'
       - name: Instalar ffmpeg, letras y voz gratis (edge-tts)
         run: |
-          need=""
-          command -v ffmpeg > /dev/null || need="ffmpeg"
-          fc-list | grep -qi montserrat || need="$need fonts-montserrat"
-          if [ -n "$need" ]; then
-            # Primero con las listas que ya trae la máquina (rápido); si no, se actualizan con reintentos.
-            if ! timeout 300 sudo apt-get install -y -qq --no-install-recommends $need > /dev/null 2>&1; then
-              for i in 1 2 3; do timeout 180 sudo apt-get update -qq -o Acquire::Retries=3 && break; echo "reintento $i"; sleep 5; done
-              timeout 420 sudo apt-get install -y -qq --no-install-recommends $need > /dev/null
-            fi
-          fi
+          for i in 1 2 3; do timeout 150 sudo apt-get update -qq -o Acquire::Retries=3 && break; echo "reintento $i"; sleep 5; done
+          for i in 1 2; do timeout 420 sudo apt-get install -y -qq --no-install-recommends ffmpeg fonts-montserrat > /dev/null && break; echo "reintento instalar $i"; done
           ffmpeg -hide_banner -version | head -1
           pip install -q edge-tts pillow numpy scipy opencv-python-headless
       - name: Hacer videos
