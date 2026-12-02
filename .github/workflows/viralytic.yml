@@ -8,6 +8,7 @@ on:
 permissions:
   id-token: write
   contents: read
+  models: read
 
 concurrency:
   group: viralytic
@@ -54,6 +55,7 @@ jobs:
         env:
           APP_URL: https://viralytic-ai.pll-studio.workers.dev
           BUDGET_MIN: '45'
+          GH_MODELS_TOKEN: ${{ github.token }}
         run: |
           cat > bajar.mjs <<'BAJAR_EOF'
           const t = await fetch(process.env.ACTIONS_ID_TOKEN_REQUEST_URL + '&audience=viralytic-ai', {headers: {Authorization: 'bearer ' + process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}}).then((r) => r.json());
