@@ -47,10 +47,15 @@ jobs:
           python-version: '3.12'
       - name: Instalar ffmpeg, letras y voz gratis (edge-tts)
         run: |
-          for i in 1 2 3; do timeout 150 sudo apt-get update -qq -o Acquire::Retries=3 && break; echo "reintento $i"; sleep 5; done
-          for i in 1 2; do timeout 420 sudo apt-get install -y -qq --no-install-recommends ffmpeg fonts-montserrat > /dev/null && break; echo "reintento instalar $i"; done
+          pip install -q edge-tts pillow numpy scipy opencv-python-headless imageio-ffmpeg
+          ok=0
+          for i in 1 2; do timeout 90 sudo apt-get update -qq -o Acquire::Retries=2 && break; echo "reintento $i"; sleep 3; done
+          timeout 200 sudo apt-get install -y -qq --no-install-recommends ffmpeg fonts-montserrat > /dev/null && ok=1
+          if [ "$ok" != 1 ]; then
+            echo "Ubuntu lento: se usa ffmpeg de pip (no se espera mas)"
+            sudo ln -sf "$(python -c 'import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())')" /usr/local/bin/ffmpeg
+          fi
           ffmpeg -hide_banner -version | head -1
-          pip install -q edge-tts pillow numpy scipy opencv-python-headless
       - name: Hacer videos
         env:
           APP_URL: https://viralytic-ai.pll-studio.workers.dev
